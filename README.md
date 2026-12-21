@@ -59,3 +59,7 @@ go test -race ./...
 ```
 
 A tag `vX.Y.Z` publishes `ghcr.io/raphexion/go-relay:vX.Y.Z`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

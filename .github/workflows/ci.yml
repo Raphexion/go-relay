@@ -5,7 +5,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: read # read-only everywhere; only image.yml may write packages
 
 jobs:
   toolchain:
@@ -13,12 +13,16 @@ jobs:
     outputs:
       go: ${{ steps.read.outputs.go }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: read
         # The toolchain line in go.mod is the single source of the Go version.
         run: echo "go=$(awk '/^toolchain go/ { sub(/^go/, "", $2); print $2 }' go.mod)" >> "$GITHUB_OUTPUT"
       - name: Dockerfile uses the same Go version
-        run: grep -q "^FROM golang:${{ steps.read.outputs.go }} " Dockerfile
+        env:
+          GO: ${{ steps.read.outputs.go }}
+        run: grep -q "^FROM golang:${GO}@sha256:" Dockerfile
 
   test:
     needs: toolchain
@@ -34,11 +38,15 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ needs.toolchain.outputs.go }}
-      - run: test "$(go env GOVERSION)" = "go${{ needs.toolchain.outputs.go }}"
+      - env:
+          GO: ${{ needs.toolchain.outputs.go }}
+        run: test "$(go env GOVERSION)" = "go${GO}"
       - run: go vet ./...
       - run: go test -race ./...
 
@@ -46,7 +54,9 @@ jobs:
     needs: toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: docker build -t go-relay:ci .
       - name: The image starts and answers /healthz
         run: |

@@ -1,0 +1,12 @@
+# Keeps the pinned actions and the Go base image current. Monthly, to keep
+# the noise down; security updates come as soon as they are known.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
