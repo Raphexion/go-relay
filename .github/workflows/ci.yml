@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  toolchain:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.read.outputs.go }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: read
+        # The toolchain line in go.mod is the single source of the Go version.
+        run: echo "go=$(awk '/^toolchain go/ { sub(/^go/, "", $2); print $2 }' go.mod)" >> "$GITHUB_OUTPUT"
+      - name: Dockerfile uses the same Go version
+        run: grep -q "^FROM golang:${{ steps.read.outputs.go }} " Dockerfile
+
+  test:
+    needs: toolchain
+    strategy:
+      fail-fast: false
+      matrix:
+        # The client is used on all three; the server runs on Linux.
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      GOTOOLCHAIN: local
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ needs.toolchain.outputs.go }}
+      - run: test "$(go env GOVERSION)" = "go${{ needs.toolchain.outputs.go }}"
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  image:
+    needs: toolchain
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t go-relay:ci .
+      - name: The image starts and answers /healthz
+        run: |
+          printf 'ci %064d\n' 0 > namespaces
+          docker run -d --name relay -p 8080:8080 -v "$PWD/namespaces:/etc/go-relay/namespaces:ro" --read-only go-relay:ci
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:8080/healthz && exit 0; sleep 0.5; done
+          docker logs relay
+          exit 1
